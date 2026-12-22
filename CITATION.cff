@@ -1,0 +1,65 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below. Please also cite the sources of the reference atlas that you use."
+title: "np_probe_localization: estimate the position of a chronic Neuropixels 2.0 four-shank probe in the mouse brain"
+abstract: >-
+  Combines the surgical plan with recorded signals and a reference atlas of brain activity to estimate where a
+  Neuropixels 2.0 four-shank probe sits in the mouse brain, gives each recording site a probability per brain area, and
+  writes channel maps for a target area. The reference atlas is not included; a synthetic demo runs without it.
+type: software
+authors:
+  - family-names: Wang
+    given-names: Xuanyu
+version: 0.2.0
+date-released: "2026-12-22"
+license: MIT
+repository-code: "https://github.com/wangxuanyu0419/np_probe_localization"
+url: "https://github.com/wangxuanyu0419/np_probe_localization"
+keywords:
+  - neuroscience
+  - electrophysiology
+  - neuropixels
+  - probe localization
+  - channel map
+  - allen ccf
+  - open ephys
+references:
+  - type: article
+    title: "An electrophysiological atlas of the mouse brain"
+    authors:
+      - family-names: Saguy
+        given-names: A.
+      - family-names: Yu
+        given-names: H.
+      - family-names: Rai
+        given-names: P.
+      - name: "International Brain Laboratory"
+    journal: bioRxiv
+    year: 2026
+    doi: 10.64898/2026.12.12.773144
+    notes: "First three authors and the consortium are listed."
+  - type: article
+    title: "A brain-wide map of neural activity during complex behaviour"
+    authors:
+      - name: "International Brain Laboratory"
+    journal: Nature
+    volume: 645
+    start: 177
+    end: 191
+    year: 2025
+    doi: 10.1038/s41586-025-09235-0
+  - type: article
+    title: "The Allen Mouse Brain Common Coordinate Framework: A 3D Reference Atlas"
+    authors:
+      - family-names: Wang
+        given-names: Q.
+      - family-names: Ding
+        given-names: S.-L.
+      - family-names: Li
+        given-names: Y.
+    journal: Cell
+    volume: 181
+    start: 936
+    end: 953
+    year: 2020
+    doi: 10.1016/j.cell.2020.04.007
+    notes: "First three authors are listed."

@@ -1,0 +1,17 @@
+{
+ "description": "Likelihood temperature T* for exact feature sets, calibrated on held-out insertions of the International Brain Laboratory with the atlas built from their tables (release 2026_W50). Not valid for other atlases.",
+ "t_star": {
+  "offset_gain|polarity+rms_ap_db+spike_rate_log10": 8.0,
+  "offset|polarity+rms_ap_db+spike_rate_log10": 8.0,
+  "offset|cor_ratio+polarity+rms_ap_db+spike_rate_log10": 8.0
+ },
+ "rule": "smallest T on [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0, 256.0, 512.0, 1024.0, 2048.0] whose mean 68 % and 95 % coverage on the calibration half are within 0.03 of nominal (validate_ibl.calibrate)",
+ "likelihood": "observation.make_recording_loglik_fn: offset (gain) fitted on in-brain bins, measurement noise added, outside-brain distribution of the atlas, single shank (Neuropixels 1.0)",
+ "noise_sd": {
+  "rms_ap_db": 0.3320638813422589,
+  "spike_rate_log10": 0.0896317204434205,
+  "polarity": 0.1657506263602415,
+  "cor_ratio": 0.0121002301295786
+ },
+ "scope": "One shank. The pipeline multiplies T* by the number of shanks (shank_redundancy='full'), an uncalibrated assumption."
+}

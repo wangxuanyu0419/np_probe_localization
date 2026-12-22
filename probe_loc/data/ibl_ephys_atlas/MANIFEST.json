@@ -1,0 +1,66 @@
+{
+ "schema_version": 1,
+ "dataset": "International Brain Laboratory electrophysiological atlas (ElectRA), per-channel feature tables",
+ "release_label": "2026_W50",
+ "doi": "10.64898/2026.12.12.773144",
+ "doi_url": "https://doi.org/10.64898/2026.12.12.773144",
+ "bucket": "ibl-brain-wide-map-public",
+ "bucket_url": "https://ibl-brain-wide-map-public.s3.amazonaws.com/",
+ "retrieval_date": "2026-12-17",
+ "multipart_chunk_bytes": 8388608,
+ "licence": "NOT verified for the tables (no licence file in the release folder). Paper and models: CC-BY 4.0.",
+ "source_status": {
+  "checked_utc": "2026-12-22",
+  "note": "The prefix aggregates/atlas/ of the public bucket was empty and every file below returned 404 (NoSuchKey), while other files of the bucket were still served."
+ },
+ "files": [
+  {
+   "s3_key": "aggregates/atlas/features/ea_active/2026_W50/agg_full/channels.pqt",
+   "local_path": "2026_W50/channels.pqt",
+   "bytes": 9903672,
+   "sha256": "513487eb8cda0793641e29ffa9526d9331cb80eff9fbd53ac0d9507063384c38",
+   "etag": "d8a0c0d59a89a8953d9920e7a6fd9b64-2",
+   "s3_last_modified": "2026-12-11T12:42:47.000Z"
+  },
+  {
+   "s3_key": "aggregates/atlas/features/ea_active/2026_W50/agg_full/df_all_cols_merged.pqt",
+   "local_path": "2026_W50/df_all_cols_merged.pqt",
+   "bytes": 184743314,
+   "sha256": "ac58ce9a92a4b112cf2d2ab28b853e4028769fdd9e11cfdc637a6c125dfba5ee",
+   "etag": "513c8ad4411dcf84a58a686fa6e1b88b-23",
+   "s3_last_modified": "2026-12-11T12:42:47.000Z"
+  },
+  {
+   "s3_key": "aggregates/atlas/features/ea_active/2026_W50/agg_full/raw_ephys_features.pqt",
+   "local_path": "2026_W50/raw_ephys_features.pqt",
+   "bytes": 164169116,
+   "sha256": "7a31742485a24065384f481aa05751e6380db266739c332688f0a74247b50121",
+   "etag": "70754f1417cbb3a44dd9de84000265a2-20",
+   "s3_last_modified": "2026-12-11T12:42:55.000Z"
+  },
+  {
+   "s3_key": "aggregates/atlas/features/ea_active/2026_W50/agg_full/raw_ephys_features_denoised.pqt",
+   "local_path": "2026_W50/raw_ephys_features_denoised.pqt",
+   "bytes": 174819310,
+   "sha256": "51b7aa7a6a15346192e0bdc46c4479c88f04dfd84e760de021b7f4fe329ef5c6",
+   "etag": "8c7a2398127e6096f02a7a9ffba2a64b-21",
+   "s3_last_modified": "2026-12-11T12:43:02.000Z"
+  },
+  {
+   "s3_key": "aggregates/atlas/features/ea_active/2026_W50/agg_full/release_manifest.json",
+   "local_path": "2026_W50/release_manifest.json",
+   "bytes": 6119,
+   "sha256": "ecfc4a70c5681463de2dbb1e8c84fcca6a4ccb800d6bb7f426fb11dc5b6b4553",
+   "etag": "22d8842e2510304d8ef56328c6d402e8",
+   "s3_last_modified": "2026-12-11T12:43:08.000Z"
+  },
+  {
+   "s3_key": "aggregates/atlas/features/ea_active/2026_W50/agg_full/snippets_df.pqt",
+   "local_path": "2026_W50/snippets_df.pqt",
+   "bytes": 272759,
+   "sha256": "da06a2a77d7aeaf1c8aca8b7c19f48546e1b0645ccfb2258e66d975c89f1cbfc",
+   "etag": "5c71d0ff9623964a831307206d939fa6",
+   "s3_last_modified": "2026-12-11T12:43:09.000Z"
+  }
+ ]
+}

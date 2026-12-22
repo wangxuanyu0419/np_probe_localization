@@ -1,0 +1,64 @@
+# Data and results are never committed
+*.npz
+*.npy
+*.[nN][wW][bB]
+*.mat
+*.parquet
+*.pqt
+*.h5
+*.hdf5
+*.pkl
+*.imro
+*.dat
+*.bin
+*.oebin
+settings*.xml
+*.tif
+*.tiff
+*.xlsx
+*.ipynb
+/recordings/
+/output/
+/demo_output/
+/maps/
+/data/*
+!/data/README.md
+
+# Lists of other projects that you download yourself
+pid_qc_filter.py
+ibl_pid_qc_filter*.json
+
+# Animal files: only the example and the description are published
+/configs/*
+!/configs/animals/
+/configs/animals/*
+!/configs/animals/example.json
+!/configs/animals/README.md
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+
+# Secrets and editors
+.env
+.env.*
+.netrc
+id_rsa*
+id_ed25519*
+credentials*.json
+*.pem
+*.key
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest an improvement or a change of the method
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look at the [roadmap](https://github.com/wangxuanyu0419/np_probe_localization/blob/main/docs/roadmap.md) first. Do not include private data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem do you want to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like the tool to do?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: For a change of the method, please give the reason, a reference or a comparison.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I could write or test this change.

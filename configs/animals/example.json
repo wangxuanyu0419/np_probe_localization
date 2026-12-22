@@ -1,0 +1,12 @@
+{
+  "animal_id": "example",
+  "hemisphere": "right",
+  "probe_center_AP_mm": 1.0,
+  "probe_center_ML_mm": 1.2,
+  "insertion_depth_mm_recorded": 3.6,
+  "insertion": {
+    "pitch_deg": 0.0,
+    "roll_deg": 0.0
+  },
+  "notes": "Invented values. Copy this file to <animal>.json and enter your own surgical plan."
+}

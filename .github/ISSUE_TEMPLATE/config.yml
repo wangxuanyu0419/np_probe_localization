@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/wangxuanyu0419/np_probe_localization/tree/main/docs
+    about: Methods, input data, channel maps and known limits

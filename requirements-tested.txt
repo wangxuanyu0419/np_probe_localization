@@ -1,0 +1,12 @@
+# Direct dependencies with the exact versions that were used for the tests (Python 3.11, Linux).
+#   python -m pip install -r requirements-tested.txt
+#   python -m pip install --no-deps .
+brainglobe-atlasapi==3.0.2
+h5py==3.14.0
+matplotlib==3.10.0
+numpy==1.26.4
+pandas==2.3.2
+probeinterface==0.3.0
+pyarrow==24.0.0
+scipy==1.16.0
+pytest==9.1.1

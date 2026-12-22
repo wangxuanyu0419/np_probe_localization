@@ -1,0 +1,14 @@
+{
+ "none|all": 128.0,
+ "none|ap": 64.0,
+ "none|lfp": 64.0,
+ "none|portable": 32.0,
+ "offset_gain|all": 128.0,
+ "offset_gain|ap": 64.0,
+ "offset_gain|lfp": 64.0,
+ "offset_gain|portable": 32.0,
+ "offset|all": 128.0,
+ "offset|ap": 64.0,
+ "offset|lfp": 64.0,
+ "offset|portable": 32.0
+}

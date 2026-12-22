@@ -1,0 +1,63 @@
+name: Bug report
+description: Something does not work, or a result looks wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do **not** attach recordings, animal records, surgical notes or personal data. Remove names and private paths from error messages.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and complete error message
+      description: If possible, show the problem with the synthetic demo.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part is concerned?
+      options:
+        - Installation
+        - Features from NWB files
+        - Localisation
+        - Channel map
+        - Reference atlas
+        - Documentation
+        - Other or not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `probe-loc --version`
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and Python version
+      placeholder: Ubuntu 24.04, Python 3.11
+    validations:
+      required: true
+  - type: input
+    id: probe
+    attributes:
+      label: Probe and recording software (for channel maps)
+      placeholder: NP2014, Open Ephys 1.0, Neuropix-PXI plugin 1.0.2
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Private data
+      options:
+        - label: This report contains no recordings, animal records or personal data.
+          required: true
