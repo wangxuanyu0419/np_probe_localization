@@ -8,6 +8,7 @@ dynamic = ["version"]
 description = "Estimate where a chronically implanted Neuropixels 2.0 four-shank probe sits in the mouse brain and choose the channels for a target area"
 readme = "README.md"
 requires-python = ">=3.11"
+# MIT covers the code. The reference atlas (template) attached to the release has other terms, see the notices file.
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES*"]
 authors = [{ name = "Xuanyu Wang" }]
@@ -62,6 +63,7 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "allen: needs the Allen atlas of brainglobe (allen_mouse_10um); skipped if it is not installed",
+    "atlas_file: needs the downloaded reference atlas (probe-loc fetch-atlas); skipped if it is not present",
     "ibl_tables: needs the IBL feature tables; skipped if they are not present",
 ]
 

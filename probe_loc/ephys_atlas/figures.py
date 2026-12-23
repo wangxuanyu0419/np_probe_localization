@@ -31,6 +31,11 @@ SHORT = {"rms_ap_db": "AP RMS (dB)", "spike_rate_log10": "log10 rate",
          "psd_beta_rel": "beta rel. (dB)", "psd_gamma_rel": "gamma rel. (dB)"}
 
 
+#: Planes of the atlas figures per region: coronal at AP (mm), sagittal at ML (mm).
+SLICE_PLANES = {"frontal_v1": (("coronal", 1.5), ("coronal", 2.0), ("sagittal", 0.5)),
+                "brainwide_v1": (("coronal", 2.0), ("coronal", -2.0), ("sagittal", 1.5))}
+
+
 def _save(fig, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=DPI)
@@ -121,10 +126,10 @@ def _outline(areavol, P):
     return b, c
 
 
-def fig_slices(atlas, areavol, ref, feature, path, slab_um=150.0):
-    """Mean (top) and n_eff (bottom) at AP +1.5, AP +2.0 (coronal) and ML 0.5 mm (sagittal),
-    raw reference channels within +-slab_um of the plane drawn on the same colour scale."""
-    planes = (("coronal", 1.5), ("coronal", 2.0), ("sagittal", 0.5))
+def fig_slices(atlas, areavol, ref, feature, path, slab_um=150.0, planes=SLICE_PLANES["frontal_v1"]):
+    """Mean (top) and n_eff (bottom) on three planes (default AP +1.5 and AP +2.0, coronal, and ML 0.5 mm,
+    sagittal), raw reference channels within +-slab_um of the plane drawn on the same colour scale."""
+    whole = atlas.grid.shape[1] > 80                       # whole brain: show every depth, smaller points
     ch = ref.channels
     vals = ref.features[feature]
     ax_ = atlas.grid.axes_um()
@@ -150,19 +155,19 @@ def fig_slices(atlas, areavol, ref, feature, path, slab_um=150.0):
             near = ((ch.ap_ccf_um - (B_AP - v * 1000)).abs() <= slab_um) & (ch.ml_ccf_um >= ax_[2][0])
             px, py = (B_ML - ch.ml_ccf_um[near]) / 1000, (ch.dv_ccf_um[near] - B_DV) / 1000
             a.set_xlabel("ML (mm)")
-            a.set_title(f"AP +{v} mm")
+            a.set_title(f"AP {v:+} mm")
         else:
             near = (((ch.ml_ccf_um - (B_ML - v * 1000)).abs() <= slab_um)
                     & ch.ap_ccf_um.between(ax_[0][0], ax_[0][-1]))
             px, py = (B_AP - ch.ap_ccf_um[near]) / 1000, (ch.dv_ccf_um[near] - B_DV) / 1000
             a.set_xlabel("AP (mm)")
             a.set_title(f"ML {v} mm")
-        a.scatter(px, py, c=vals[near], cmap="viridis", vmin=lo, vmax=hi, s=14, edgecolors="k",
-                  linewidths=0.3)
+        a.scatter(px, py, c=vals[near], cmap="viridis", vmin=lo, vmax=hi, s=4 if whole else 14, edgecolors="k",
+                  linewidths=0.1 if whole else 0.3)
         a.set_xlim(ext[0], ext[1])
         if kind != "coronal":
             a.invert_xaxis()
-        a.set_ylim(min(hy[-1], 6.5), max(hy[0], -0.5))
+        a.set_ylim(hy[-1] if whole else min(hy[-1], 6.5), max(hy[0], -0.5))
         if j == 0:
             a.set_ylabel("DV below bregma (mm)")
         fig.colorbar(im, ax=a, fraction=0.05, pad=0.02)
@@ -171,7 +176,7 @@ def fig_slices(atlas, areavol, ref, feature, path, slab_um=150.0):
                        origin="upper")
         b.imshow(np.ma.masked_where(~bd, bd), extent=ext, aspect="auto", cmap="gray", vmin=0, vmax=1,
                  origin="upper", alpha=0.6, interpolation="nearest")
-        b.set_ylim(min(hy[-1], 6.5), max(hy[0], -0.5))
+        b.set_ylim(hy[-1] if whole else min(hy[-1], 6.5), max(hy[0], -0.5))
         if kind != "coronal":
             b.invert_xaxis()
         b.set_xlabel("ML (mm)" if kind == "coronal" else "AP (mm)")
@@ -185,7 +190,7 @@ def fig_slices(atlas, areavol, ref, feature, path, slab_um=150.0):
     return _save(fig, path)
 
 
-def make_atlas_figures(atlas, areavol, ref, out, features=None):
+def make_atlas_figures(atlas, areavol, ref, out, features=None, planes=SLICE_PLANES["frontal_v1"]):
     """All atlas figures; returns the list of paths."""
     fd = os.path.join(out, "figures")
     r2 = pd.read_csv(os.path.join(out, "loio_r2.csv"))
@@ -196,7 +201,7 @@ def make_atlas_figures(atlas, areavol, ref, out, features=None):
         p = r2[r2.feature.isin(PORTABLE_FEATURES)].sort_values("r2_shape_atlas", ascending=False)
         features = list(p.feature.head(4))
     for f in features:
-        paths.append(fig_slices(atlas, areavol, ref, f, os.path.join(fd, f"slices_{f}.png")))
+        paths.append(fig_slices(atlas, areavol, ref, f, os.path.join(fd, f"slices_{f}.png"), planes=planes))
     print("\n".join(paths))
     return paths
 

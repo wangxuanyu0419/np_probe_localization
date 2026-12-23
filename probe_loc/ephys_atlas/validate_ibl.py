@@ -245,8 +245,9 @@ def usecase_metrics(P, true_code, names):
 
 def _setup(pass_no, t_star=None):
     """Load everything once in the parent; forked workers inherit it."""
-    ref, grid, av, st, bg, qc = RB.load_inputs(_RUN["atlas_dir"])
-    with open(os.path.join(_RUN["atlas_dir"], RB.ATLAS_NPZ.replace(".npz", ".json"))) as fh:
+    region = RB.region_of_dir(_RUN["atlas_dir"])
+    ref, grid, av, st, bg, qc = RB.load_inputs(_RUN["atlas_dir"], region=region)
+    with open(os.path.join(_RUN["atlas_dir"], RB.atlas_npz_name(region).replace(".npz", ".json"))) as fh:
         meta = json.load(fh)
     p = B.BuildParams(**meta["builder_params"])
     state = B.BuildState(ref, grid, av, p)
@@ -768,7 +769,8 @@ def build_parser() -> argparse.ArgumentParser:
                          f"prefix {RECORDING_PREFIX}")
     ap.add_argument("--overwrite", action="store_true", help="with --recording-sets: allow overwriting its files")
     ap.add_argument("--atlas-dir", default=None, metavar="DIR",
-                    help="output folder of 'probe-loc build-atlas' (default: its default folder)")
+                    help="output folder of 'probe-loc build-atlas' (default: its default folder for the region "
+                         "frontal_v1, for which this test was designed)")
     ap.add_argument("--out", default=None, metavar="DIR",
                     help="output folder (default: $PROBE_LOC_OUTPUT_DIR/validation_ibl or "
                          "./output/validation_ibl)")
@@ -783,7 +785,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if not (args.pass_no or args.calibrate or args.summarize or args.figures):
         ap.error("nothing to do; give --pass, --calibrate, --summarize or --figures")
-    _RUN["atlas_dir"] = args.atlas_dir or RB.default_out_dir()
+    _RUN["atlas_dir"] = args.atlas_dir or RB.default_out_dir("frontal_v1")
     _RUN["out"] = args.out or os.path.join(config.output_root(), "validation_ibl")
     if args.recording_sets:
         _RUN.update(prefix=RECORDING_PREFIX, recording=True, overwrite=args.overwrite)
@@ -802,7 +804,7 @@ def main(argv=None) -> int:
             from .grid import AreaVolume
             names = AreaVolume.load(os.path.join(_RUN["atlas_dir"], RB.AREAVOL_NPZ)).names
             FIG.make_validation_figures(_RUN["out"], names)
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     return 0

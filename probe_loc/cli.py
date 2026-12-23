@@ -18,6 +18,8 @@ COMMANDS = {
                  "compute the per-channel feature table of a depth sweep from NWB files"),
     "channel-map": ("probe_loc.channel_map.cli",
                     "select a channel map from a table of per-site probabilities, or write presets"),
+    "fetch-atlas": ("probe_loc.ephys_atlas.fetch_atlas",
+                    "download the reference atlas (localize does this once if it is missing)"),
     "build-atlas": ("probe_loc.ephys_atlas.build_cli",
                     "build the reference atlas from the IBL feature tables"),
     "validate-ibl": ("probe_loc.ephys_atlas.validate_ibl",

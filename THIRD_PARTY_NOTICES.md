@@ -1,8 +1,9 @@
 # Third-party notices
 
 The code of np_probe_localization is published under the MIT licence ([LICENSE](LICENSE)). Some parts come from other open
-projects. This file names them and contains their licences. Data of other projects is listed at the end; it is **not** part
-of this repository.
+projects. This file names them and contains their licences. Data of other projects is listed at the end. It is **not** part
+of this repository. One file derived from such data, the reference atlas, is attached to the releases and has its own
+terms.
 
 ## Code
 
@@ -139,14 +140,61 @@ SOFTWARE.
 The following packages are installed by pip and are not part of this repository: brainglobe-atlasapi, h5py, matplotlib, numpy,
 pandas, probeinterface, pyarrow, scipy. Each has its own licence.
 
+## Data that is distributed with the releases
+
+The MIT licence of this repository does **not** apply to the files named here. It covers the code.
+
+### Reference atlas (template) `brainwide_v1`
+
+The template is a file attached to the [release v0.3.0](https://github.com/wangxuanyu0419/np_probe_localization/releases/tag/v0.3.0). It is not in git.
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `ephys_atlas_brainwide_v1.npz` | 126,268,607 | `ac1b08a795a272595c89ce7aec45a133d7ce279441a321024f4fe6721fa212df` |
+
+Its description, `probe_loc/data/atlas/brainwide_v1/ephys_atlas_brainwide_v1.json` (grid, features, build settings,
+area names, size and SHA-256 of the file), is in the repository and belongs to the same terms. So does the figure
+`docs/images/template_brainwide_v1.png`, which shows sections of the template with area borders of the Allen CCFv3.
+
+**Source and attribution.** Derived from the electrophysiological features and channel positions published with:
+
+- Saguy A, Yu H, Rai P, et al., International Brain Laboratory. An electrophysiological atlas of the mouse brain. bioRxiv,
+  2026. [doi:10.64898/2026.12.12.773144](https://doi.org/10.64898/2026.12.12.773144)
+
+The data availability section of the article says that the features and channel positions of all 1,049 insertions are
+publicly available in the IBL bucket of the Registry of Open Data on AWS (folder `aggregates/atlas`).
+
+**Licence of the source.** CC BY 4.0. The
+[registry entry of the bucket](https://registry.opendata.aws/ibl-brain-wide-map/) names CC-BY 4.0, the
+[data page of the IBL](https://www.internationalbrainlab.com/data) says "All of our work is open source and licensed by
+CC-BY (publications and data)", and the preprint is published under CC BY 4.0.
+
+**Licence of the atlas.** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with attribution to the article above,
+for what comes from that source. See also the brain areas of the Allen Institute below.
+
+**Changes made to the source data.** Rejected insertions and dead and noisy channels were removed. Features were converted
+(for example amplitudes to decibels and spike rates to logarithms), band powers relative to the total were added, and
+extreme values were limited. The channel values were smoothed onto a 100 µm grid of means and spreads in the Allen CCF
+that covers the whole brain, and the two hemispheres were folded onto each other. The smoothing uses the Allen brain areas, with cortical layers and the strata of CA1, CA2 and CA3 merged into their area: channels in another area count less, and voxels with few channels are drawn towards the mean of their area. Details:
+[docs/methods.md](docs/methods.md#1-the-reference-atlas). The changes were made by the authors of this repository; the IBL
+and the authors of the article have not reviewed or endorsed them.
+
+**Brain areas of the Allen Institute.** The area number of each voxel (array `vox_area`, an index into `area_names` in the
+`.json` file) and the mask of voxels outside the brain (`is_outside`) come from the annotation of the Allen Mouse Brain
+Common Coordinate Framework (CCFv3). They are **not** under CC BY 4.0 but under the
+[terms of use of the Allen Institute](https://alleninstitute.org/legal/terms-of-use): research and other noncommercial use,
+and the source must be cited. The Allen areas were also used to compute the means and spreads. We therefore advise to treat the whole file as limited to research and other noncommercial use, unless the Allen Institute permits more.
+
+- Wang Q, Ding SL, Li Y, et al. The Allen Mouse Brain Common Coordinate Framework: a 3D reference atlas. Cell 181:936-953,
+  2020. [doi:10.1016/j.cell.2020.04.007](https://doi.org/10.1016/j.cell.2020.04.007)
+
 ## Data that is not included
 
 The MIT licence of this repository does not apply to these data. They are not distributed here.
 
-**Feature tables of the International Brain Laboratory (IBL).** Release `2026_W50` of the electrophysiological atlas. The
-[registry entry of the public IBL bucket](https://registry.opendata.aws/ibl-brain-wide-map/) names the licence CC BY 4.0. No
-licence file was found with the tables themselves. This repository contains only the names, sizes and checksums of the files.
-Ask the IBL before you redistribute an atlas that was built from them. Please cite:
+**Feature tables of the International Brain Laboratory (IBL).** Release `2026_W50` of the electrophysiological atlas, under
+CC BY 4.0 as described above. This repository contains only the names, sizes and checksums of the files; the tables are
+needed only to rebuild the atlas or to repeat the accuracy test. Please cite:
 
 - Saguy A, Yu H, Rai P, et al., International Brain Laboratory. An electrophysiological atlas of the mouse brain. bioRxiv,
   2026. [doi:10.64898/2026.12.12.773144](https://doi.org/10.64898/2026.12.12.773144)
@@ -158,10 +206,9 @@ download it yourself.
 
 **Allen Mouse Brain Common Coordinate Framework (CCFv3).** Data of the Allen Institute for Brain Science, used under its
 [terms of use](https://alleninstitute.org/legal/terms-of-use), which restrict commercial use. The package
-[brainglobe-atlasapi](https://github.com/brainglobe/brainglobe-atlasapi) downloads it to your computer. Please cite:
+[brainglobe-atlasapi](https://github.com/brainglobe/brainglobe-atlasapi) downloads the annotation volume to your computer.
+Please cite Wang et al. 2020 (above) and:
 
-- Wang Q, Ding SL, Li Y, et al. The Allen Mouse Brain Common Coordinate Framework: a 3D reference atlas. Cell 181:936-953,
-  2020. [doi:10.1016/j.cell.2020.04.007](https://doi.org/10.1016/j.cell.2020.04.007)
 - Claudi F, et al. BrainGlobe Atlas API: a common interface for neuroanatomical atlases. Journal of Open Source Software
   5:2668, 2020. [doi:10.21105/joss.02668](https://doi.org/10.21105/joss.02668)
 

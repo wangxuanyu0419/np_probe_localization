@@ -1,7 +1,8 @@
 # Input data
 
-To localise a probe the tool needs four things: a depth sweep, a file with the surgical plan, the reference atlas, and the
-Allen brain atlas (downloaded automatically). This page describes the files and folders.
+To localise a probe the tool needs four things: a depth sweep, a file with the surgical plan, the reference atlas
+(whole brain) and the Allen brain atlas. Both atlases are downloaded automatically on first use. This page describes the
+files and folders.
 
 ## The depth sweep
 
@@ -93,8 +94,9 @@ One JSON file per animal, `configs/animals/<animal>.json`. All fields are descri
 The AP and ML position belong to the centre of the four shanks. The depth is the distance along the probe from the brain
 surface to the tip.
 
-**Tilted probes:** the tool applies AP and ML at the top of the atlas volume, 1.0 to 2.2 mm above the brain surface, and not
-at the surface. A tilt of 10° moves the entry point by 170 to 380 µm. Correct AP and ML first
+**Tilted probes:** the tool applies AP and ML at the top of the Allen atlas volume and not at the brain surface. In the
+frontal cortex the top is 1.0 to 2.2 mm above the surface, and a tilt of 10° moves the entry point by 170 to 380 µm.
+Correct AP and ML first
 ([how to do it](../configs/animals/README.md#tilted-probes)).
 
 ## Folders
@@ -104,11 +106,12 @@ Every folder can be set with an option of the command or with an environment var
 | Variable | Default | Content |
 |---|---|---|
 | `PROBE_LOC_CONFIG_DIR` | `./configs/animals` | animal files |
-| `PROBE_LOC_ATLAS` | none | reference atlas (`.npz`), required unless `--atlas` is given |
+| `PROBE_LOC_ATLAS` | the downloaded atlas `brainwide_v1` | another reference atlas (`.npz`); the option `--atlas` wins over it |
+| `PROBE_LOC_NO_DOWNLOAD` | not set | `1`: never download the reference atlas; stop with an error if it is missing |
 | `PROBE_LOC_OUTPUT_DIR` | `./output` | results |
 | `PROBE_LOC_FEATURES_DIR` | `<output>/features` | feature tables |
 | `PROBE_LOC_EXTERNAL_DATA` | `./data/external` | downloaded IBL tables |
-| `PROBE_LOC_CACHE_DIR` | cache folder of your user account | files derived from the Allen atlas |
+| `PROBE_LOC_CACHE_DIR` | cache folder of your user account | the downloaded reference atlas (`atlas/`) and files derived from the Allen atlas |
 
 ## Localisation
 
@@ -120,8 +123,10 @@ Useful options:
 
 | Option | Meaning |
 |---|---|
-| `--targets PL ILA` | one or more areas, Allen acronyms without layers. Default `PL` |
+| `--targets PL ILA` | one or more areas, Allen acronyms without layers or CA strata (`CA1`, not `CA1sr`). Default `PL` |
 | `--prior-only` | ignore the recording and use the plan alone, for comparison |
+| `--atlas FILE.npz` | another reference atlas, with its `.json` file beside it |
+| `--no-download` | stop with an error if the reference atlas is missing, instead of downloading it |
 | `--reference ext` | reference written into the `.imro` file: `ext`, `tip0` to `tip3`, `gnd` |
 | `--shank-order S0M` | shank 0 is closest to the midline (default `S3M`: shank 3) |
 | `--depth-reference centre` | depth counted from the centre of the probe (default `first_contact`) |
@@ -144,5 +149,5 @@ The most important output is `per_site_area_probability.csv` with one row for ea
 | `argmax_area`, `argmax_area_p` | most likely area and its probability |
 | `p_<area>` | probability of each area |
 
-`placement_posterior.json` contains the parameters with their uncertainty, the settings of the run and a list of known
-issues.
+`placement_posterior.json` contains the parameters with their uncertainty, the settings of the run, the reference atlas
+that was used (name, file, SHA-256) and a list of known issues.

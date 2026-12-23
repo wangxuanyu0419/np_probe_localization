@@ -1,5 +1,10 @@
 # Accuracy test on held-out IBL probes
 
+> **All numbers on this page were obtained with the frontal template `frontal_v1`, not with the whole-brain template
+> `brainwide_v1` that the package uses now.** The temperature $T$ = 8 was chosen with `frontal_v1` and has not been
+> recalibrated. The accuracy with `brainwide_v1` has not been measured, neither in the frontal cortex nor elsewhere. An
+> accuracy test with randomly chosen IBL probes across the brain is planned next ([roadmap.md](roadmap.md)).
+
 **Result.** With the default features and offset, for one shank and at the temperature 8, the recording reduces the median position error per channel from 528 to 446 µm in
 probes that were not used for calibration. The choice of channels becomes better for four of five target areas and worse for
 one (ILA). In about 1 of 9 runs the estimate is more than 100 µm worse than the plan.
@@ -9,7 +14,7 @@ present ([README](../README.md#the-reference-atlas)), so it cannot be repeated f
 
 ## How the test works
 
-1. **Probes.** 118 IBL insertions with at least 20 good channels in the region of the atlas. For each of them the position is
+1. **Probes.** 118 IBL insertions with at least 20 good channels in the region of `frontal_v1` (medial frontal cortex). For each of them the position is
    known from histology. A straight line is fitted to the channel positions and serves as the truth. The channels lie 37 µm
    from the line (median).
 2. **Atlas without the probe.** For each insertion the atlas is built again without this insertion.
@@ -118,7 +123,7 @@ those features ([roadmap.md](roadmap.md)).
 3. The truth from histology has an error of its own, which we did not measure.
 4. The constants of the atlas were chosen on the same 118 insertions.
 5. The atlas can still contain other insertions of the same mouse. The tables did not allow us to check this.
-6. In 25 % of the test half, less than 80 % of the true track lies inside the atlas. (In the frontal group: 0 %.) In a real run
+6. In 25 % of the test half, less than 80 % of the true track lies inside `frontal_v1`. (In the frontal group: 0 %.) In a real run
    the tool rejects such positions.
 7. Two default parts of `probe-loc localize` were not tested. The first is the description of "outside the brain" that is
    taken from the recording itself; the test used the distribution of the atlas, because the IBL probes have no sites far
@@ -127,9 +132,17 @@ those features ([roadmap.md](roadmap.md)).
 
 ## Repeat the test
 
-This needs the IBL tables and a finished atlas ([README](../README.md#the-reference-atlas)), and Linux or macOS. The full
-test was not repeated from the published repository. A short run of both commands with four insertions (`--limit 4`) and a
-newly built atlas finished without errors on 2026-12-22.
+This needs the IBL tables and the output folder of `probe-loc build-atlas` for the region `frontal_v1`
+([README](../README.md#the-reference-atlas)); the downloaded atlas file is not enough. It also needs Linux or macOS.
+
+```bash
+probe-loc build-atlas --region frontal_v1 --stage checks --qc-filter pid_qc_filter.py
+probe-loc build-atlas --region frontal_v1 --stage select --procs 4
+probe-loc build-atlas --region frontal_v1 --stage final
+```
+
+The full test was not repeated from the published repository. A short run of the two commands below with four insertions
+(`--limit 4`) and a newly built atlas finished without errors on 2026-12-22; it was not repeated with version 0.3.0.
 
 ```bash
 probe-loc validate-ibl --pass 1 --pass2-after --summarize --figures --procs 8

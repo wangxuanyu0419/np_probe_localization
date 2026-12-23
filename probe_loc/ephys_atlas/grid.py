@@ -2,7 +2,7 @@
 """Regular 3-D grid of the reference atlas and a volume of brain areas.
 
 :class:`Grid` holds the grid geometry and does the trilinear interpolation. :class:`AreaVolume` is a box
-of 10 um voxels with one Allen parent area (cortical layers merged) per voxel. It gives every atlas voxel
+of 10 um voxels with one Allen parent area (layers and strata merged) per voxel. It gives every atlas voxel
 its area, finds the brain surface along a probe track, and names the area of a probe site.
 
 Frame
@@ -16,9 +16,14 @@ import dataclasses
 import json
 
 import numpy as np
+import pandas as pd
 
 from . import reference as ref_mod
 
+#: Region covered by the atlas ``brainwide_v1``: the whole CCF box on the folded half. The voxel centres lie at
+#: multiples of 100 um, so those of ``frontal_v1`` are a subset.
+ROI_BRAINWIDE_V1 = dict(name="brainwide_v1", ap_ccf_um=(0.0, 13200.0), dv_ccf_um=(0.0, 8000.0),
+                        ml_ccf_um=(0.0, 5700.0), step_um=100.0)
 #: Region covered by the atlas ``frontal_v1`` (relative to bregma).
 ROI_FRONTAL_V1 = dict(name="frontal_v1", ap_bregma_mm=(0.5, 3.3), ml_abs_mm=(0.0, 2.0),
                       dv_margin_above_brain_mm=0.5, step_um=100.0)
@@ -105,9 +110,46 @@ class Grid:
         return (f[:, 0] * shp[1] + f[:, 1]) * shp[2] + f[:, 2], inside
 
 
+    def sub_grid(self, lo_um, hi_um) -> Grid:
+        """The box of this grid that contains ``lo_um`` to ``hi_um`` (3-vectors, CCF um), rounded outward to
+        whole voxels and cut at the border of this grid. Its voxel centres are voxel centres of this grid."""
+        o, shp = np.asarray(self.origin_um), np.asarray(self.shape)
+        i0 = np.clip(np.floor((np.asarray(lo_um, float) - o) / self.step_um).astype(int), 0, shp - 1)
+        i1 = np.clip(np.ceil((np.asarray(hi_um, float) - o) / self.step_um).astype(int), 0, shp - 1)
+        if (i1 < i0).any():
+            raise ValueError("empty box: hi_um must not be smaller than lo_um")
+        return Grid(tuple(float(v) for v in o + self.step_um * i0), self.step_um,
+                    tuple(int(v) for v in i1 - i0 + 1))
+
+    def flat_indices_of(self, sub: Grid) -> np.ndarray:
+        """Flat index in this grid of every voxel of ``sub``, in the order of ``sub``.
+
+        Raises ValueError if the voxel centres of ``sub`` are not voxel centres of this grid."""
+        i0 = (np.asarray(sub.origin_um) - np.asarray(self.origin_um)) / self.step_um
+        r = np.round(i0).astype(np.int64)
+        if (sub.step_um != self.step_um or np.abs(i0 - r).max() > 1e-9 or (r < 0).any()
+                or (r + np.asarray(sub.shape) > np.asarray(self.shape)).any()):
+            raise ValueError("the box is not made of voxels of this grid")
+        ia, ib, ic = (r[a] + np.arange(sub.shape[a]) for a in range(3))
+        return (((ia[:, None, None] * self.shape[1] + ib[None, :, None]) * self.shape[2]
+                 + ic[None, None, :]).ravel())
+
+
 def interpolate(values_flat: np.ndarray, idx: np.ndarray, w: np.ndarray) -> np.ndarray:
     """Apply a trilinear stencil. values_flat (F, n_vox) -> (F, P)."""
     return np.einsum("fpk,pk->fp", values_flat[:, idx], w, optimize=False)
+
+
+def brainwide_v1_grid(roi: dict = ROI_BRAINWIDE_V1) -> Grid:
+    """Build the ``brainwide_v1`` grid: voxel centres every 100 um over the whole folded CCF box.
+
+    The centres of the 10 um annotation voxels span ap 0 to 13190, dv 0 to 7990 and, on the folded half, ml 0 to
+    5690 um; the box is rounded outward to the step. Every brain voxel therefore lies inside it.
+    """
+    s = roi["step_um"]
+    ranges = [roi[k] for k in ("ap_ccf_um", "dv_ccf_um", "ml_ccf_um")]
+    return Grid(tuple(float(lo) for lo, _ in ranges), float(s),
+                tuple(int(round((hi - lo) / s)) + 1 for lo, hi in ranges))
 
 
 def frontal_v1_grid(annotation=None, roi: dict = ROI_FRONTAL_V1) -> Grid:
@@ -137,6 +179,19 @@ def frontal_v1_grid(annotation=None, roi: dict = ROI_FRONTAL_V1) -> Grid:
     return Grid((float(ap_lo), float(max(dv_lo, 0.0)), float(ml_lo)), float(s), shape)
 
 
+def region_grid(region: str, annotation=None) -> Grid:
+    """Grid of a named region (:data:`REGIONS`)."""
+    if region == "brainwide_v1":
+        return brainwide_v1_grid()
+    if region == "frontal_v1":
+        return frontal_v1_grid(annotation)
+    raise ValueError(f"unknown region {region!r}; known: {', '.join(REGIONS)}")
+
+
+#: Region name -> its definition. The first one is the default.
+REGIONS = {"brainwide_v1": ROI_BRAINWIDE_V1, "frontal_v1": ROI_FRONTAL_V1}
+
+
 class AreaVolume:
     """Allen parent-area codes at 10 um in a box around the atlas grid (folded half only).
 
@@ -160,7 +215,10 @@ class AreaVolume:
     @classmethod
     def from_annotation(cls, grid: Grid, structures=None, annotation=None, margin_um=1000.0):
         """Cut a box (grid bounding box + margin, dv from 0) out of the annotation and map ids to
-        parent-area codes. The box always stops at the midplane on ml (folded half)."""
+        parent-area codes. The box always stops at the midplane on ml (folded half).
+
+        The ids are mapped plane by plane along ap, so the memory needed besides the annotation is little more
+        than the result (2 bytes per voxel)."""
         if annotation is None or structures is None:
             from probe_loc import atlas as atlas_mod
             bg = atlas_mod.load_atlas()
@@ -175,8 +233,15 @@ class AreaVolume:
         i1 = np.clip(np.ceil(hi / 10).astype(int), 0, shp - 1)
         # index 570 = mirror of 569 (keeps points at the midplane inside)
         i1[2] = int(ref_mod.CCF_MIDPLANE_ML_UM // 10) + 1
-        ids = np.asarray(annotation[i0[0]:i1[0] + 1, i0[1]:i1[1] + 1, i0[2]:i1[2] + 1])
-        uniq, inv = np.unique(ids, return_inverse=True)
+        ids = annotation[i0[0]:i1[0] + 1, i0[1]:i1[1] + 1, i0[2]:i1[2] + 1]
+        # first pass: number the ids in the order in which they appear
+        number_of, codes = {}, np.empty(ids.shape, np.int16)
+        for k in range(ids.shape[0]):
+            plane = np.asarray(ids[k])
+            local, found = pd.factorize(plane.ravel())
+            numbers = np.array([number_of.setdefault(int(u), len(number_of)) for u in found], np.int16)
+            codes[k] = numbers[local].reshape(plane.shape)
+        uniq = sorted(number_of)
         pa = [lut.at[int(u), "parent_area"] if int(u) in lut.index else ref_mod.VOID_AREA for u in uniq]
         names = [ref_mod.VOID_AREA] + sorted(set(pa) - {ref_mod.VOID_AREA})
         code_of = {n: i for i, n in enumerate(names)}
@@ -185,7 +250,11 @@ class AreaVolume:
             if int(u) in lut.index:
                 major_of.setdefault(p, lut.at[int(u), "major_division"])
         major = [major_of.get(n, ref_mod.VOID_AREA) for n in names]
-        codes = np.array([code_of[p] for p in pa], np.int16)[inv].reshape(ids.shape)
+        # second pass: number -> code of the parent area
+        code_of_number = np.empty(len(uniq), np.int16)
+        code_of_number[[number_of[u] for u in uniq]] = [code_of[p] for p in pa]
+        for k in range(len(codes)):
+            codes[k] = code_of_number[codes[k]]
         return cls(codes, names, major, i0 * 10.0)
 
     def save(self, path):

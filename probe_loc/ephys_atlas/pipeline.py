@@ -15,9 +15,10 @@ Steps
 Defaults (all can be changed through :class:`PipelineSettings` / the command line)
     Features rms_ap, spike_count (a rate) and polarity; one offset per feature as nuisance.
     Temperature T = 4 x T*: T* was calibrated on single-shank IBL insertions with this feature set and
-    nuisance. The factor 4 (``shank_redundancy="full"``) treats the four shanks, 250 um apart, as fully
-    redundant, because the atlas is smooth on about 300 um. It is an UNCALIBRATED ASSUMPTION: there are no
-    four-shank reference data. ``shank_redundancy="none"`` uses T*.
+    nuisance, with the atlas ``frontal_v1``. It has not been recalibrated for ``brainwide_v1``. The factor 4
+    (``shank_redundancy="full"``) treats the four shanks, 250 um apart, as fully redundant, because the atlas is
+    smooth on about 300 um. It is an UNCALIBRATED ASSUMPTION: there are no four-shank reference data.
+    ``shank_redundancy="none"`` uses T*.
     Rigid comb, depth counted from the first shank that touches the brain (``localize`` docstring).
     Placements with less than 80 % of their in-brain bins inside the atlas grid are rejected, and the plan
     itself must pass this test.
@@ -29,8 +30,9 @@ Defaults (all can be changed through :class:`PipelineSettings` / the command lin
 
 Inputs
     Animal file (``configs/animals/README.md``), feature table
-    ``<features>/<animal>/<animal>_<sweep>_channels.parquet``, reference atlas (.npz + .json), and the area
-    volume that belongs to the atlas grid (:func:`load_area_volume`).
+    ``<features>/<animal>/<animal>_<sweep>_channels.parquet``, reference atlas (.npz + .json; default: the
+    whole-brain atlas ``brainwide_v1``, downloaded once by ``fetch_atlas``), and the area volume that belongs to the
+    atlas grid (:func:`load_area_volume`).
 
 Outputs (default ``<output>/localization/<animal>/<sweep>/``)
     placement_posterior.json, per_site_area_probability.parquet and .csv,
@@ -60,6 +62,7 @@ from ..channel_map import io as cm_io
 from ..channel_map import report as cm_report
 from ..channel_map import select as cm_select
 from ..channel_map import wiring as W
+from . import fetch_atlas
 from . import localize as L
 from . import observation as OB
 from . import reference as ref_mod
@@ -72,6 +75,8 @@ SHANK_ORDERS = {"S3M": 3, "S0M": 0}
 N_SHANKS = 4
 #: Scaling of the likelihood temperature for the four shanks (module docstring).
 SHANK_REDUNDANCY = {"full": float(N_SHANKS), "none": 1.0}
+#: Part of the name of cached area volumes; to be changed whenever ``reference.parent_area_of`` gives other areas.
+AREA_DEFINITIONS = "parents from structure_id_path; strata of CA1, CA2 and CA3 merged"
 COARSE_CLASSES = ("out", "gray", "wm", "vent")
 
 _CACHE = {}
@@ -118,6 +123,7 @@ class PipelineSettings:
     label: str = "default"
     # files; None -> environment variable or default folder (probe_loc.config)
     atlas_npz: str | None = None
+    allow_download: bool = True               # download the default atlas if it is needed and missing
     area_volume_npz: str | None = None
     config_dir: str | None = None
     features_dir: str | None = None
@@ -149,8 +155,8 @@ class PipelineSettings:
 # Inputs
 # =============================================================================================
 def _grid_key(grid) -> str:
-    """Short hash of the annotation and an atlas grid (name of the cached area volume)."""
-    text = json.dumps([atlas_mod.ATLAS_NAME, grid.to_dict()], sort_keys=True)
+    """Short hash of the annotation, the area definitions and an atlas grid (name of the cached area volume)."""
+    text = json.dumps([atlas_mod.ATLAS_NAME, AREA_DEFINITIONS, grid.to_dict()], sort_keys=True)
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
@@ -185,19 +191,26 @@ def load_area_volume(atlas, atlas_npz: str, areavol_npz: str | None = None):
     return av
 
 
-def load_atlas_and_areas(atlas_npz: str | None = None, areavol_npz: str | None = None):
+def load_atlas_and_areas(atlas_npz: str | None = None, areavol_npz: str | None = None, allow_download: bool = True):
     """(EphysAtlas, AreaVolume), cached per process.
 
     Parameters
     ----------
-    atlas_npz : default: environment variable ``PROBE_LOC_ATLAS`` (``config.atlas_path``).
+    atlas_npz : default: environment variable ``PROBE_LOC_ATLAS``, else the downloaded whole-brain atlas
+        (``config.atlas_path``), which is downloaded if it is missing.
     areavol_npz : default: see :func:`load_area_volume`.
+    allow_download : False = error instead of a download (``fetch_atlas.default_atlas``).
     """
     from .build import load_atlas
-    path = _config.atlas_path(atlas_npz)
+    chosen = _config.chosen_atlas(atlas_npz)
+    path = _config.atlas_path(chosen or fetch_atlas.default_atlas(allow_download))
     key = (os.path.abspath(path), areavol_npz)
     if key not in _CACHE:
         atlas = load_atlas(path)
+        atlas.source = dict(name=atlas.meta.get("name"), file=os.path.basename(path), sha256=_sha256(path))
+        if atlas.meta.get("npz_sha256", atlas.source["sha256"]) != atlas.source["sha256"]:
+            raise ValueError(f"{path} does not have the SHA-256 given in the .json file beside it: the two files do "
+                             "not belong together, or one of them is damaged")
         _CACHE.clear()
         _CACHE[key] = (atlas, load_area_volume(atlas, path, areavol_npz))
     return _CACHE[key]
@@ -352,6 +365,27 @@ def grid_extent_text(grid) -> str:
             f"{(b['ml'] - ml[0]) / 1000:.1f} mm from bregma")
 
 
+def target_codes(targets, names) -> list:
+    """Position of each target area in ``names`` (the areas of an area volume).
+
+    Raises
+    ------
+    KeyError
+        If a target is not an area of its own. For a layer or stratum the message names the area to use.
+    """
+    names, problems = list(names), []
+    for t in targets:
+        if t not in names or t == ref_mod.VOID_AREA:
+            area = ref_mod.merged_into(t, names)
+            problems.append(f"{t!r} is not a target area by itself: layers and strata are merged into their area. "
+                            f"Use {area!r}, which covers all of them." if area else
+                            f"{t!r} is not an area of the atlas in use. Give the Allen acronym of an area that this "
+                            "atlas contains (upper and lower case matter).")
+    if problems:
+        raise KeyError(" ".join(problems))
+    return [names.index(t) for t in targets]
+
+
 def localize_recording(s: PipelineSettings, df: pd.DataFrame | None = None, inputs=None, *, atlas=None,
                        areavol=None, plan: dict | None = None) -> dict:
     """Run the localisation without writing files.
@@ -372,12 +406,14 @@ def localize_recording(s: PipelineSettings, df: pd.DataFrame | None = None, inpu
     if (atlas is None) != (areavol is None):
         raise ValueError("give both atlas and areavol, or neither (they must describe the same grid)")
     if atlas is None:
-        atlas, av = load_atlas_and_areas(s.atlas_npz, s.area_volume_npz)
+        atlas, av = load_atlas_and_areas(s.atlas_npz, s.area_volume_npz, s.allow_download)
     else:
         av = areavol
     if df is None:
         df, inputs = load_feature_tables(s)
     plan = plan_for_animal(s.animal, s.config_dir) if plan is None else dict(plan)
+    names = list(av.names)
+    tcodes = target_codes(s.targets, names)
     hs = plan["hemisphere_sign"]
     plan_prior = dict(plan)
     if s.tip_depth_prior_um is not None:
@@ -437,11 +473,6 @@ def localize_recording(s: PipelineSettings, df: pd.DataFrame | None = None, inpu
     pos, dfs, _, surf = L.site_positions(draws, site_geom, sites["y_um"].to_numpy(float), layout, av,
                                          hs, s.convention, depth_reference=s.depth_reference,
                                          return_surface=True)
-    names = list(av.names)
-    tcodes = [names.index(t) for t in s.targets if t in names]
-    missing_t = [t for t in s.targets if t not in names]
-    if missing_t:
-        raise KeyError(f"target areas not in the area volume: {missing_t}")
     p_target = P[:, tcodes].sum(1)
     cc = coarse_class_of_codes(av)
     Pc = np.zeros((len(P), 4))
@@ -590,6 +621,11 @@ def placement_record(res: dict) -> dict:
     return dict(parameters=par, derived=derived)
 
 
+def atlas_record(atlas) -> dict:
+    """Name, file and SHA-256 of the atlas that was used (None for an atlas that was not read from a file)."""
+    return dict(name=atlas.meta.get("name"), file=atlas.source.get("file"), sha256=atlas.source.get("sha256"))
+
+
 def known_issues(res: dict) -> list:
     """Assumptions of the run that the reader of the output must know."""
     s, plan = res["settings"], res["plan"]
@@ -598,6 +634,11 @@ def known_issues(res: dict) -> list:
     dist = abs(ref_mod.CCF_MIDPLANE_ML_UM - (b - sign * plan["ml_um"]))
     out = [f"ML is counted from bregma, which lies {b - ref_mod.CCF_MIDPLANE_ML_UM:.0f} um beside the atlas "
            f"midplane: the planned ML of {plan['ml_um']:.0f} um is {dist:.0f} um from the midplane"]
+    name = res["atlas"].meta.get("name") or "without a name"
+    if s.temperature is None and name != "frontal_v1":
+        out.append("temperature: the single-shank T* was calibrated with the atlas frontal_v1. It has not been "
+                   f"recalibrated for the atlas used here ({name}), and the accuracy with this atlas has not been "
+                   "measured")
     if s.temperature is None and s.shank_redundancy == "full":
         out.append("temperature: number of shanks x single-shank T* is an uncalibrated assumption (there are no "
                    "four-shank reference data)")
@@ -650,7 +691,7 @@ def write_outputs(res: dict, out_dir: str | None = None, figures: bool = True,
               nuisance_at_posterior_mean=dict(offset=nuis["a"].tolist(), gain=nuis["g"].tolist()),
               n_bins=int(len(res["obs"].depth_um)), n_bins_inbrain_at_mean=int(nuis["inbrain"].sum()),
               n_bins_not_scored_outside_model=int(np.sum(res["excluded_bins"])),
-              inputs=res["inputs"], convention=s.convention,
+              inputs=res["inputs"], atlas=atlas_record(res["atlas"]), convention=s.convention,
               known_issues=known_issues(res))
     with open(os.path.join(out_dir, "placement_posterior.json"), "w") as fh:
         json.dump(pp, fh, indent=1, default=_json_default)
@@ -821,7 +862,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="name of the depth sweep, as used for the feature table (e.g. the recording date)")
     g = p.add_argument_group("files")
     g.add_argument("--atlas", default=None, metavar="NPZ",
-                   help="reference atlas (.npz with its .json beside it); default: PROBE_LOC_ATLAS")
+                   help="reference atlas (.npz with its .json beside it); default: PROBE_LOC_ATLAS, else the "
+                        "whole-brain atlas brainwide_v1, which is downloaded once (probe-loc fetch-atlas)")
+    g.add_argument("--no-download", action="store_true",
+                   help="stop with an error if the default atlas is missing, instead of downloading it (same as "
+                        "PROBE_LOC_NO_DOWNLOAD=1)")
     g.add_argument("--area-volume", default=None, metavar="NPZ",
                    help="area volume of the atlas grid; default: beside the atlas, else the user cache, else "
                         "cut from the Allen annotation")
@@ -841,7 +886,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--no-figures", action="store_true", help="do not draw the figures")
     g = p.add_argument_group("target and channel map")
     g.add_argument("--targets", nargs="+", default=list(d.targets), metavar="AREA",
-                   help="Allen acronyms of the target area(s), layers merged; P(target) is their sum (default PL)")
+                   help="Allen acronyms of the target area(s), layers and hippocampal strata merged (PL, not PL5; CA1, "
+                        "not CA1sp); P(target) is their sum (default PL)")
     g.add_argument("--n-channels", type=int, default=d.n_channels,
                    help="channels counted as covering the target, 1..384 (default 384)")
     g.add_argument("--layouts", nargs="+", default=list(d.layouts), choices=["free", "blocks"],
@@ -872,7 +918,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="measurement-noise SDs in atlas units, to change the defaults or add features. Defaults: "
                         + ", ".join(f"{k}={v:.3g}" for k, v in OB.MEASUREMENT_NOISE_SD.items()))
     g.add_argument("--temperature", type=float, default=None,
-                   help="likelihood temperature; default 4 x the calibrated single-shank value")
+                   help="likelihood temperature; default 4 x the single-shank value that was calibrated with the "
+                        "atlas frontal_v1")
     g.add_argument("--temperature-factor", type=float, default=1.0,
                    help="multiplies the temperature (default 1)")
     g.add_argument("--shank-redundancy", default=d.shank_redundancy, choices=list(SHANK_REDUNDANCY),
@@ -924,6 +971,7 @@ def main(argv=None) -> int:
             shank_redundancy=a.shank_redundancy, depth_reference=a.depth_reference,
             support_min_fraction=(a.support_min_fraction if a.support_min_fraction else None),
             exclude_outside_model_bins=not a.score_outside_model_bins, atlas_npz=a.atlas,
+            allow_download=not a.no_download,
             area_volume_npz=a.area_volume, config_dir=a.config_dir, features_dir=a.features_dir,
             feature_table=a.feature_table)
         out_dir = a.out or default_out_dir(s.animal, s.sweep)

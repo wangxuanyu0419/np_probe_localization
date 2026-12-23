@@ -4,13 +4,15 @@ title: "np_probe_localization: estimate the position of a chronic Neuropixels 2.
 abstract: >-
   Combines the surgical plan with recorded signals and a reference atlas of brain activity to estimate where a
   Neuropixels 2.0 four-shank probe sits in the mouse brain, gives each recording site a probability per brain area, and
-  writes channel maps for a target area. The reference atlas is not included; a synthetic demo runs without it.
+  writes channel maps for a target area. The releases carry a whole-brain reference atlas (template), built only from the
+  data of the IBL electrophysiological atlas. The MIT licence covers the code; the template has other terms (CC BY 4.0,
+  with brain-area labels under the terms of the Allen Institute; see THIRD_PARTY_NOTICES.md).
 type: software
 authors:
   - family-names: Wang
     given-names: Xuanyu
-version: 0.2.0
-date-released: "2026-12-22"
+version: 0.3.0
+date-released: "2026-12-23"
 license: MIT
 repository-code: "https://github.com/wangxuanyu0419/np_probe_localization"
 url: "https://github.com/wangxuanyu0419/np_probe_localization"
@@ -36,7 +38,7 @@ references:
     journal: bioRxiv
     year: 2026
     doi: 10.64898/2026.12.12.773144
-    notes: "First three authors and the consortium are listed."
+    notes: "First three authors and the consortium are listed. Only source of the data of the reference atlas (template)."
   - type: article
     title: "A brain-wide map of neural activity during complex behaviour"
     authors:

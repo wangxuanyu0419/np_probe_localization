@@ -77,3 +77,52 @@ def test_parse_qc_filter_without_executing(tmp_path):
     assert q["vintage"] == "2026_W42" and len(q["entries"]) == 3
     assert R.excluded_pids_from_qc(q) == {"a"}
     assert R.excluded_pids_from_qc(q, include_review=True) == {"a", "b"}
+
+
+def test_parents_come_from_the_path():
+    """``parent_structure_id`` can be wrong (16-bit overflow in brainglobe-atlasapi 3.0.2); it must not be used."""
+    from types import SimpleNamespace
+
+    def node(name, acronym, path, parent):
+        return dict(name=name, acronym=acronym, structure_id_path=path, parent_structure_id=parent)
+    big = 182305689                                              # 182305689 % 65536 = 50073
+    st = R.load_structures(SimpleNamespace(structures={
+        997: node("root", "root", [997], None),
+        315: node("Isocortex", "Isocortex", [997, 315], 997),
+        big: node("Primary somatosensory area, unassigned", "SSp-un", [997, 315, big], 315),
+        big + 4: node("Primary somatosensory area, unassigned, layer 1", "SSp-un1", [997, 315, big, big + 4],
+                      big % 65536)}))
+    assert st["parent"].to_dict() == {997: -1, 315: 997, big: 315, big + 4: big}
+    assert R.parent_area_of(big + 4, st) == "SSp-un" and R.major_division_of(big + 4, st) == "Isocortex"
+
+
+def test_layers_and_strata_are_merged():
+    """The strata of CA1, CA2 and CA3 are merged into their field; other structures with 'stratum' are not."""
+    hip = [997, 1089, 1080]
+    rows = [(1080, "HIP", "Hippocampal region", hip), (375, "CA", "Ammon's horn", [*hip, 375]),
+            (382, "CA1", "Field CA1", [*hip, 375, 382]),
+            (391, "CA1slm", "Field CA1, stratum lacunosum-moleculare", [*hip, 375, 382, 391]),
+            (407, "CA1sp", "Field CA1, pyramidal layer", [*hip, 375, 382, 407]),
+            (415, "CA1sr", "Field CA1, stratum radiatum", [*hip, 375, 382, 415]),
+            (463, "CA3", "Field CA3", [*hip, 375, 463]),
+            (479, "CA3slu", "Field CA3, stratum lucidum", [*hip, 375, 463, 479]),
+            (726, "DG", "Dentate gyrus", [*hip, 726]),
+            (10703, "DG-mo", "Dentate gyrus, molecular layer", [*hip, 726, 10703]),
+            (589, "TT", "Taenia tecta", [997, 698, 589]),
+            (597, "TTd", "Taenia tecta, dorsal part", [997, 698, 589, 597]),
+            (2, "TTd1-4", "Taenia tecta, dorsal part, layers 1-4", [997, 698, 589, 597, 2]),
+            (1, "Xs", "Invented area, stratum one", [*hip, 1])]
+    st = pd.DataFrame([dict(id=i, acronym=a, name=n, path=p, parent=p[-2]) for i, a, n, p in rows]).set_index("id")
+    lut = R.area_lookup_table(st)
+    assert lut.set_index("acronym")["parent_area"].to_dict() == {
+        "void": "void", "HIP": "HIP", "CA": "CA", "CA1": "CA1", "CA1slm": "CA1", "CA1sp": "CA1", "CA1sr": "CA1",
+        "CA3": "CA3", "CA3slu": "CA3", "DG": "DG", "DG-mo": "DG", "TT": "TT",
+        "TTd": "TTd", "TTd1-4": "TTd", "Xs": "Xs"}
+    assert set(lut["major_division"].drop([0, 589, 597, 2])) == {"HPF"}
+
+
+@pytest.mark.parametrize("acronym, area", [
+    ("PL5", "PL"), ("PL2/3", "PL"), ("ACAd6a", "ACAd"), ("CA1sp", "CA1"), ("CA3slu", "CA3"), ("DG-mo", "DG"),
+    ("CA1", None), ("PL", None), ("CA2sr", None), ("CA", None), ("5", None), ("", None)])
+def test_area_to_use_for_a_layer(acronym, area):
+    assert R.merged_into(acronym, ["void", "PL", "ACAd", "CA1", "CA3", "DG"]) == area

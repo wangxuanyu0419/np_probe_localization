@@ -19,10 +19,11 @@ GOOD = dict(probe_center_AP_mm=1.0, probe_center_ML_mm=1.2, insertion_depth_mm_r
 
 
 @pytest.fixture(autouse=True)
-def _clean_environment(monkeypatch):
+def _clean_environment(monkeypatch, tmp_path):
     for k in (config.CONFIG_DIR_ENV, config.ATLAS_ENV, config.OUTPUT_DIR_ENV, config.FEATURES_DIR_ENV,
-              config.EXTERNAL_DATA_ENV):
+              config.EXTERNAL_DATA_ENV, config.NO_DOWNLOAD_ENV):
         monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv(config.CACHE_DIR_ENV, str(tmp_path / "cache"))      # never the real user folder
 
 
 def _write(folder, name, content):
@@ -62,12 +63,30 @@ def test_invalid_config_messages(tmp_path, content, message):
         config.load_animal_config("m1", str(tmp_path))
 
 
+def test_order_of_option_environment_and_downloaded_atlas(tmp_path, monkeypatch):
+    default = config.downloaded_atlas_path()
+    assert default.startswith(str(tmp_path / "cache")) and default.endswith("ephys_atlas_brainwide_v1.npz")
+    with pytest.raises(FileNotFoundError, match="fetch-atlas"):
+        config.atlas_path()                                       # not downloaded yet
+    os.makedirs(config.downloaded_atlas_dir())
+    for p in (tmp_path / "env", tmp_path / "opt", default[:-4]):
+        for ext in (".npz", ".json"):
+            with open(str(p) + ext, "w") as fh:
+                fh.write("{}")
+    assert config.atlas_path() == default
+    monkeypatch.setenv(config.ATLAS_ENV, str(tmp_path / "env.npz"))
+    assert config.atlas_path() == str(tmp_path / "env.npz")
+    assert config.atlas_path(str(tmp_path / "opt.npz")) == str(tmp_path / "opt.npz")
+    monkeypatch.setenv(config.ATLAS_ENV, "")                      # empty counts as not set
+    assert config.atlas_path() == default
+
+
 def test_missing_atlas_message(tmp_path, monkeypatch):
     with pytest.raises(FileNotFoundError, match="synthetic_demo.py"):
-        config.atlas_path()
+        config.atlas_path(str(tmp_path / "y.npz"))
     monkeypatch.setenv(config.ATLAS_ENV, str(tmp_path / "x.npz"))
     with pytest.raises(FileNotFoundError, match="build-atlas"):
-        config.atlas_path()
+        config.atlas_path()                                       # no silent fall-back to the downloaded atlas
 
 
 def test_option_wins_over_environment(monkeypatch):
@@ -104,6 +123,22 @@ def test_module_entry_point():
 def test_build_atlas_without_qc_list(tmp_path, capsys):
     assert build_cli.main(["--stage", "checks", "--out", str(tmp_path)]) == 2
     assert "pid_qc_filter.py" in capsys.readouterr().err
+
+
+def test_build_atlas_regions(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv(config.OUTPUT_DIR_ENV, "o")
+    assert build_cli.build_parser().parse_args(["--stage", "final"]).region == "brainwide_v1"
+    assert build_cli.default_out_dir() == os.path.join("o", "atlas", "brainwide_v1")
+    assert build_cli.main(["--stage", "select", "--out", str(tmp_path)]) == 2      # nothing to select there
+    assert "frontal_v1" in capsys.readouterr().err
+    p, origin = build_cli.chosen_params(str(tmp_path), "brainwide_v1")
+    assert (p.bandwidth_um, p.cross_area_weight, p.shrink_kappa) == (300.0, 0.3, 0.5)
+    assert (p.hier_kappa, p.sd_floor_frac, p.cutoff_sigma, p.selection_margin_um) == (3.0, 0.15, 3.0, 1000.0)
+    assert "frontal_v1" in origin
+    with pytest.raises(FileNotFoundError, match="select"):
+        build_cli.chosen_params(str(tmp_path), "frontal_v1")
+    (tmp_path / "ephys_atlas_frontal_v1.npz").write_bytes(b"")
+    assert build_cli.region_of_dir(str(tmp_path)) == "frontal_v1"
 
 
 def test_fetch_tables(tmp_path, capsys):

@@ -1,5 +1,5 @@
 {
- "description": "Likelihood temperature T* for exact feature sets, calibrated on held-out insertions of the International Brain Laboratory with the atlas built from their tables (release 2026_W50). Not valid for other atlases.",
+ "description": "Likelihood temperature T* for exact feature sets, calibrated on held-out insertions of the International Brain Laboratory with the frontal atlas frontal_v1, built from their tables (release 2026_W50). Not valid for other atlases.",
  "t_star": {
   "offset_gain|polarity+rms_ap_db+spike_rate_log10": 8.0,
   "offset|polarity+rms_ap_db+spike_rate_log10": 8.0,

@@ -28,6 +28,11 @@ Coordinates
     um) lies 44 um beside the midplane of the annotation (5695 um), so the same ML gives distances from the
     midplane that differ by 88 um between the two conventions (:func:`convention_difference_um`).
 
+Brain areas
+    Channels (``atlas_id``) and voxels (Allen annotation) get their area through the same function,
+    :func:`parent_area_of`. Cortical layers are merged into their area, and the strata of the hippocampal fields CA1,
+    CA2 and CA3 into their field (:func:`_is_layer_node`).
+
 Folding of the hemispheres
     All channels are mirrored onto the half with the low ml index (``ccf_ml_um <= 5695``) about the midplane of
     the annotation.
@@ -62,6 +67,8 @@ EXCLUDED_CHANNEL_LABELS = (1, 2)
 
 # Allen structure ids used for grouping (CCFv3, 2017).
 ID_ROOT, ID_ISOCORTEX, ID_FIBER_TRACTS, ID_VS = 997, 315, 1009, 73
+#: The hippocampal fields CA1, CA2 and CA3, whose strata are merged.
+IDS_CA_FIELDS = (382, 423, 463)
 #: Major divisions, checked in this order; the first ancestor found wins.
 MAJOR_DIVISIONS = [
     (73, "VS"), (1009, "fiber tracts"), (315, "Isocortex"), (698, "OLF"), (1089, "HPF"),
@@ -259,37 +266,51 @@ def convention_difference_um(ml_um_plan=1000.0):
 # Allen ontology: parent areas and major divisions
 # ---------------------------------------------------------------------------------------------
 _LAYER_SUFFIX = re.compile(r"^(1|2|3|4|5|6|2/3|6a|6b|4/5)$")
+#: Ends of the acronyms of layers (PL5, VISa2/3), strata (CA1sr) and layers of the dentate gyrus (DG-mo).
+_MERGED_SUFFIX = re.compile(r"([1-6]|2/3|4/5|6a|6b|slm|slu|so|sp|sr|-mo|-po|-sg)$")
 
 
 def load_structures(atlas=None) -> pd.DataFrame:
     """Allen structures (brainglobe allen_mouse_10um) as a DataFrame indexed by id.
 
-    Columns: acronym, name, parent (int, -1 for root), path (list of ancestor ids, root first).
+    Columns: acronym, name, parent (int, -1 for root), path (list of ancestor ids, root first, the structure last).
+
+    The parent is taken from the path. The field ``parent_structure_id`` of brainglobe-atlasapi 3.0.2 (with pandas
+    2) is wrong for 24 structures whose parent id does not fit into 16 bits: the layers of SSp-un, VISa, VISli and
+    VISpor. With it their layers would not be merged into the area.
     """
     if atlas is None:
         from .. import atlas as atlas_mod
         atlas = atlas_mod.load_atlas()
     rows = []
     for sid, s in atlas.structures.items():
+        path = [int(p) for p in s["structure_id_path"]]
         rows.append(dict(id=int(sid), acronym=s["acronym"], name=s["name"],
-                         parent=int(s["parent_structure_id"]) if s["parent_structure_id"] else -1,
-                         path=[int(p) for p in s["structure_id_path"]]))
+                         parent=path[-2] if len(path) > 1 else -1, path=path))
     return pd.DataFrame(rows).set_index("id")
 
 
 def _is_layer_node(sid: int, st: pd.DataFrame) -> bool:
-    """True for a cortical-layer node that should collapse onto its parent.
+    """True for a layer or stratum that is merged into its parent.
 
-    Rule: the name contains 'layer' (e.g. 'Prelimbic area, layer 5', 'Taenia tecta, dorsal part,
-    layers 1-4'), OR, inside the isocortex, the acronym is the parent's acronym plus a layer suffix
-    (catches 'ACAv6a' -> 'ACAv', whose name has no word 'layer'). Restricted to the isocortex so
-    that e.g. CA1 is NOT collapsed onto CA.
+    One of three rules:
+
+    1. The name contains 'layer', e.g. 'Prelimbic area, layer 5', 'Taenia tecta, dorsal part, layers 1-4',
+       'Dentate gyrus, molecular layer' or 'Field CA1, pyramidal layer'.
+    2. The structure is a child of CA1, CA2 or CA3 (:data:`IDS_CA_FIELDS`) and its name contains 'stratum', e.g.
+       'Field CA1, stratum radiatum' (CA1sr -> CA1). The strata are the layers of these fields. The annotation
+       separates them, but the IBL tables label no channel with a stratum, only with CA1, CA2 or CA3. Without this
+       rule, channels and voxels of the same field would count as different areas.
+    3. Inside the isocortex, the acronym is the parent's acronym plus a layer suffix. This catches 'ACAv6a' -> 'ACAv',
+       whose name has no word 'layer'. It is restricted to the isocortex so that CA1 is not merged into CA.
     """
     par = int(st.at[sid, "parent"])
     if par < 0 or par not in st.index:   # never walk to a parent the ontology does not list
         return False
     name = str(st.at[sid, "name"]).lower()
     if "layer" in name:
+        return True
+    if par in IDS_CA_FIELDS and "stratum" in name:
         return True
     if ID_ISOCORTEX not in st.at[sid, "path"]:
         return False
@@ -298,14 +319,22 @@ def _is_layer_node(sid: int, st: pd.DataFrame) -> bool:
 
 
 def parent_area_of(sid: int, st: pd.DataFrame) -> str:
-    """Allen parent area acronym (layers collapsed: PL5 -> PL). Fibre tracts and ventricles are kept
-    as their own classes (fa, ccg, VL, ...). 0 / unknown -> 'void'."""
+    """Acronym of the Allen area, with layers and strata merged (PL5 -> PL, CA1sr -> CA1). Fibre tracts and
+    ventricles are kept as their own classes (fa, ccg, VL, ...). 0 / unknown -> 'void'."""
     sid = int(sid)
     if sid == 0 or sid not in st.index:
         return VOID_AREA
     while _is_layer_node(sid, st):
         sid = int(st.at[sid, "parent"])
     return str(st.at[sid, "acronym"])
+
+
+def merged_into(acronym: str, names) -> str | None:
+    """Area in ``names`` into which the layer or stratum ``acronym`` is merged ('PL5' -> 'PL', 'CA1sp' -> 'CA1');
+    None if there is none. It uses the acronym alone, so it needs no structure list."""
+    m = _MERGED_SUFFIX.search(acronym)
+    area = acronym[:m.start()] if m else None
+    return area if acronym not in names and area in names else None
 
 
 def major_division_of(sid: int, st: pd.DataFrame) -> str:

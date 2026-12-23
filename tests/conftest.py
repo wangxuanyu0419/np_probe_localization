@@ -31,8 +31,10 @@ def _have_ibl_tables() -> bool:
 
 def pytest_collection_modifyitems(items):
     """Skip marked tests if their data are not on this computer (nothing is downloaded)."""
-    have = dict(allen=_have_allen_atlas(), ibl_tables=_have_ibl_tables())
+    have = dict(allen=_have_allen_atlas(), ibl_tables=_have_ibl_tables(),
+                atlas_file=os.path.isfile(config.downloaded_atlas_path()))
     why = dict(allen="the Allen atlas (brainglobe allen_mouse_10um) is not installed",
+               atlas_file="the reference atlas is not in the user cache folder (probe-loc fetch-atlas)",
                ibl_tables="the IBL feature tables are not in PROBE_LOC_EXTERNAL_DATA/ibl_ephys_atlas")
     for item in items:
         for name, present in have.items():

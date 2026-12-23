@@ -1,7 +1,8 @@
 # AI-authored; not yet reviewed by a human. See README, section 'How this code was written'.
 """Likelihood of a recording (``observation``) and the complete pipeline (``pipeline``).
 
-All inputs are synthetic: small arrays with known answers, and the simulated recording of the demo.
+All inputs are synthetic: small arrays with known answers, and the simulated recording of the demo. One test uses
+the downloaded reference atlas, with a recording simulated from that atlas.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from probe_loc import config
 from probe_loc.channel_map import io as IO
 from probe_loc.channel_map import wiring as W
 from probe_loc.ephys_atlas import localize as L
@@ -218,6 +220,16 @@ def test_end_to_end(demo_result):
     assert np.allclose(res["surface_height_draws"].max(1), res["draws"][:, 5])
 
 
+@pytest.mark.parametrize("name, temperature, expected", [
+    ("brainwide_v1", None, True), (None, None, True), ("frontal_v1", None, False), ("brainwide_v1", 32.0, False)])
+def test_output_says_that_the_temperature_belongs_to_another_atlas(demo_result, name, temperature, expected):
+    atlas = dataclasses.replace(demo_result["atlas"], meta=dict(demo_result["atlas"].meta, name=name))
+    settings = dataclasses.replace(demo_result["settings"], temperature=temperature)
+    issues = P.known_issues(dict(demo_result, atlas=atlas, settings=settings))
+    found = [i for i in issues if "calibrated with the atlas frontal_v1" in i]
+    assert len(found) == expected and all((name or "without a name") in i for i in found)
+
+
 def test_estimate_is_closer_to_the_truth_than_the_plan(demo_result):
     plan, truth = S.demo_plan_and_truth()
     true = truth[L.PARAM_NAMES.index("tip_depth_um")]
@@ -281,6 +293,25 @@ def test_atlas_without_area_volume_raises(demo_result, demo_settings):
         P.localize_recording(demo_settings, areavol=demo_result["areavol"])
 
 
+def test_layers_and_strata_are_not_targets():
+    """The error names the area to use."""
+    names = ["void", "CA1", "PL", "MOs"]
+    assert P.target_codes(("PL", "CA1"), names) == [2, 1]
+    for layer, area in (("PL5", "PL"), ("CA1sp", "CA1"), ("CA1slm", "CA1"), ("MOs2/3", "MOs")):
+        with pytest.raises(KeyError, match=f"'{layer}' is not a target area by itself.*Use '{area}'"):
+            P.target_codes(("PL", layer), names)
+    for wrong in ("pl", "XY", "void", ""):
+        with pytest.raises(KeyError, match="Give the Allen acronym"):
+            P.target_codes((wrong,), names)
+
+
+def test_wrong_target_stops_before_the_sampling(demo_settings, monkeypatch):
+    monkeypatch.setattr(L, "sample_posterior", lambda *a, **k: pytest.fail("sampling started"))
+    s = dataclasses.replace(demo_settings, targets=(S.DEMO_TARGET + "5",))
+    with pytest.raises(KeyError, match=f"Use '{S.DEMO_TARGET}'"):
+        P.localize_recording(s)
+
+
 def test_prior_only_returns_the_prior(demo_settings):
     res = P.localize_recording(dataclasses.replace(demo_settings, prior_only=True))
     plan = P.plan_from_config(S.DEMO_CONFIG)
@@ -328,6 +359,41 @@ def test_figures_for_a_left_hemisphere_probe(demo_settings, tmp_path):
 # Large external data
 # ---------------------------------------------------------------------------------------------
 @pytest.mark.allen
+@pytest.mark.atlas_file
+def test_localisation_with_the_default_atlas(monkeypatch):
+    """A real run with the downloaded whole-brain atlas, on features simulated from that atlas (no recorded data).
+    It shows that the atlas works with the pipeline. It says nothing about accuracy in a brain."""
+    monkeypatch.delenv(config.ATLAS_ENV, raising=False)
+    atlas, areavol = P.load_atlas_and_areas()
+    features = [O.atlas_name(f) for f in O.DEFAULT_FEATURES]
+    plan = P.plan_from_config(dict(probe_center_AP_mm=1.9, probe_center_ML_mm=0.6, insertion_depth_mm_recorded=3.2))
+    truth = dict(plan, tip_depth_um=plan["tip_depth_um"] - 350.0)         # the probe is shallower than planned
+    theta = np.array([truth[p] for p in L.PARAM_NAMES])
+    rng = np.random.default_rng(0)
+    sites = W.site_table().set_index(["shank", "electrode"])
+    tables = []
+    for bank in range(8):
+        preset = W.all_shanks_preset(W.PRESET_STARTS[bank])
+        st = sites.loc[list(zip(preset["shank"], preset["electrode"]))].reset_index()
+        mean = atlas.predict(S.demo_site_positions(theta, areavol, st), features)[0]
+        v = mean.T + rng.standard_normal((len(st), 3)) * S.DEMO_CHANNEL_SD
+        tables.append(pd.DataFrame(dict(
+            animal="invented", sweep="simulated", nwb_file=f"simulated_{bank}.nwb", bank=bank, repeat=0,
+            channel_index=np.arange(len(st)), shank=st["shank"], column=st["column"], x_um=st["x_um"],
+            y_um=st["y_um"], channel_labels=0, rms_ap=10.0 ** (v[:, 0] / 20.0),
+            spike_count=np.clip(10.0 ** v[:, 1] - 0.1, 0.0, None), polarity=np.clip(v[:, 2], -1.0, 1.0))))
+    s = P.PipelineSettings("invented", sweep="simulated",                 # no atlas given
+                           n_per_stage=(800, 500, 500), n_area_draws=100)
+    res = P.localize_recording(s, df=pd.concat(tables, ignore_index=True), plan=plan, inputs=[])
+    record = P.atlas_record(res["atlas"])
+    assert record["name"] == "brainwide_v1" and record["sha256"] == res["atlas"].meta["npz_sha256"]
+    estimate = res["summary"]["tip_depth_um"]["mean"]
+    assert abs(estimate - truth["tip_depth_um"]) < abs(plan["tip_depth_um"] - truth["tip_depth_um"]) - 100.0
+    assert res["p_target"].max() > 0.5                                    # the default target PL
+    W.validate_map(res["maps"]["free"]["map"])
+
+
+@pytest.mark.allen
 def test_area_volume_from_allen_annotation():
     """Known facts about the Allen annotation in the frontal grid."""
     from probe_loc.ephys_atlas.grid import AreaVolume, frontal_v1_grid
@@ -336,6 +402,68 @@ def test_area_volume_from_allen_annotation():
     pl = av.lookup(np.array([[3600.0, 2500.0, 5400.0], [3600.0, 2500.0, 2 * 5695.0 - 5400.0]]))
     assert pl[0] == pl[1]                                         # both hemispheres
     assert (av.codes == av.names.index("PL")).sum() > 10000
+
+
+@pytest.mark.allen
+def test_brainwide_grid_contains_the_brain_and_the_frontal_grid():
+    from probe_loc import atlas as A
+    from probe_loc.ephys_atlas.grid import AreaVolume, brainwide_v1_grid, frontal_v1_grid
+    ann = A.load_atlas().annotation
+    grid, frontal = brainwide_v1_grid(), frontal_v1_grid(ann)
+    pos = frontal.centres_um()
+    assert np.array_equal(grid.centres_um()[grid.flat_indices_of(frontal)], pos)
+    av = AreaVolume.from_annotation(grid)
+    half = np.asarray(ann[:, :, :av.codes.shape[2]]) > 0
+    assert np.array_equal(av.codes > 0, half) and np.array_equal(av.origin_um, np.zeros(3))     # nothing is cut off
+    for axis, um in enumerate(grid.axes_um()):
+        k = 10.0 * np.flatnonzero(half.any(axis=tuple(a for a in range(3) if a != axis)))
+        assert um[0] <= k.min() and k.max() <= um[-1]
+    av_f = AreaVolume.from_annotation(frontal)                                # the same area names in both volumes
+    c, f = av.lookup(pos, fold=False), av_f.lookup(pos, fold=False)
+    assert [av.names[k] for k in c] == [av_f.names[k] for k in f]
+
+
+@pytest.mark.allen
+def test_layers_are_merged_for_every_cortical_area():
+    """The parent field of brainglobe-atlasapi 3.0.2 is wrong for ids above 65535; the path is right."""
+    from probe_loc.ephys_atlas import reference as R
+    st = R.load_structures()
+    assert all(p[-1] == i and (p[-2] if len(p) > 1 else -1) == q for i, p, q in zip(st.index, st["path"], st["parent"]))
+    area = R.area_lookup_table(st).set_index("acronym")["parent_area"]
+    for a in ("SSp-un", "VISa", "VISli", "VISpor", "PL", "ACAv"):
+        assert {area[a + layer] for layer in ("1", "2/3", "5", "6a", "6b") if a + layer in area.index} == {a}
+
+
+@pytest.mark.allen
+def test_only_the_strata_of_ca_fields_are_merged_by_the_second_rule(monkeypatch):
+    """Every structure whose area changes by the rule for CA1, CA2 and CA3."""
+    from probe_loc.ephys_atlas import reference as R
+    st = R.load_structures()
+    new = R.area_lookup_table(st).set_index("acronym")["parent_area"]
+    monkeypatch.setattr(R, "IDS_CA_FIELDS", ())
+    old = R.area_lookup_table(st).set_index("acronym")["parent_area"]
+    strata = dict(CA1=("slm", "so", "sr"), CA2=("slm", "so", "sr"), CA3=("slm", "slu", "so", "sr"))
+    assert new[new != old].to_dict() == {field + s: field for field, names in strata.items() for s in names}
+    assert {new["DG-" + s] for s in ("mo", "po", "sg")} == {"DG"} and new["TTd"] == "TTd"
+    assert {new[a] for a in ("CA1sp", "CA2sp", "CA3sp")} == {"CA1", "CA2", "CA3"} and new["CA"] == "CA"
+    names = set(new)                                              # the shorter rule for error messages agrees
+    for a, area in new.items():
+        assert R.merged_into(a, names) in (None, area)
+    assert sum(R.merged_into(a, names) is not None for a in new.index) > 250
+
+
+@pytest.mark.allen
+@pytest.mark.ibl_tables
+def test_channels_and_voxels_use_the_same_hippocampal_areas():
+    """No channel and no voxel keeps the name of a stratum of CA1, CA2 or CA3."""
+    from probe_loc.ephys_atlas import reference as R
+    from probe_loc.ephys_atlas.grid import AreaVolume, brainwide_v1_grid
+    ch = pd.read_parquet(os.path.join(R.release_dir(), "channels.pqt"), columns=["atlas_id"])
+    area = R.area_lookup_table(R.load_structures())["parent_area"]
+    channels = set(area.reindex(ch["atlas_id"].astype(int).unique()).dropna())
+    voxels = set(AreaVolume.from_annotation(brainwide_v1_grid()).names)
+    for areas in (channels, voxels):
+        assert {a for a in areas if a.startswith("CA") and a[2:3].isdigit()} == {"CA1", "CA2", "CA3"}
 
 
 @pytest.mark.ibl_tables

@@ -8,7 +8,7 @@
  "bucket_url": "https://ibl-brain-wide-map-public.s3.amazonaws.com/",
  "retrieval_date": "2026-12-17",
  "multipart_chunk_bytes": 8388608,
- "licence": "NOT verified for the tables (no licence file in the release folder). Paper and models: CC-BY 4.0.",
+ "licence": "CC-BY 4.0: named by the registry entry of the bucket (https://registry.opendata.aws/ibl-brain-wide-map/) and by the IBL data page (https://www.internationalbrainlab.com/data). The article that publishes the tables is a CC BY 4.0 preprint. The release folder had no licence file.",
  "source_status": {
   "checked_utc": "2026-12-22",
   "note": "The prefix aggregates/atlas/ of the public bucket was empty and every file below returned 404 (NoSuchKey), while other files of the bucket were still served."

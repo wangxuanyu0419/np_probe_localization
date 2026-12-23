@@ -13,7 +13,7 @@ Start with the [README of the project](../README.md). It explains the purpose, t
 Other files:
 
 - [configs/animals/README.md](../configs/animals/README.md): the file with the surgical plan of one animal
-- [data/README.md](../data/README.md): external data that is not part of the repository
+- [data/README.md](../data/README.md): the reference atlas file, and external data that is not part of the repository
 - [CONTRIBUTING.md](../CONTRIBUTING.md): how to report a problem or change the code
 - [CHANGELOG.md](../CHANGELOG.md): changes per version
 - [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md): code and data of others
@@ -27,7 +27,7 @@ Other files:
 | Bank | 384 consecutive sites of one shank; within a bank each channel occurs once. The bank number tells which of its possible sites a channel uses |
 | Depth sweep | A set of short recordings that together cover the length of the shanks |
 | Insertion | One probe placed once into a brain |
-| Reference atlas | Expected signal per position, built from recordings with known positions |
+| Reference atlas (template) | Expected signal per position, built from recordings with known positions. The one of this package is `brainwide_v1` |
 | CCF | Common Coordinate Framework, version 3, the mouse brain atlas of the Allen Institute |
 | AP, ML, DV | Anterior-posterior, medio-lateral, dorso-ventral direction |
 | Bregma | Landmark on the skull, the zero point of surgical coordinates |

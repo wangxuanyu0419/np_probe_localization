@@ -29,8 +29,8 @@ Assumptions to check for your surgery:
 ## Tilted probes
 
 The tool applies AP and ML at the top of the atlas volume and lowers the probe from there along its axis. The top of the
-volume is 1.0 to 2.2 mm above the brain. A tilted probe therefore enters the brain beside the planned point: by 170 to
-380 µm at a tilt of 10°. The tool does not correct this. If your AP and ML describe the entry point at the brain surface,
+volume is 1.0 to 2.2 mm above the brain in the frontal cortex, the region of the table below. A tilted probe therefore
+enters the brain there beside the planned point: by 170 to 380 µm at a tilt of 10°. The tool does not correct this. If your AP and ML describe the entry point at the brain surface,
 write corrected values into the animal file. `H` is the height of the top of the volume above the brain surface in mm:
 
 | Value in the file | Right hemisphere | Left hemisphere |
@@ -38,7 +38,7 @@ write corrected values into the animal file. `H` is the height of the top of the
 | `probe_center_AP_mm` | AP - H * tan(pitch) | AP - H * tan(pitch) |
 | `probe_center_ML_mm` | ML + H * tan(roll) | ML - H * tan(roll) |
 
-`H` in the Allen atlas for ML 0.3 to 1.2 mm:
+`H` in the Allen atlas for ML 0.3 to 1.2 mm (for other parts of the brain, read `H` from the Allen atlas yourself):
 
 | AP (mm) | H (mm) |
 |---|---|

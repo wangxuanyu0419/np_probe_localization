@@ -10,4 +10,4 @@ Helper modules: ``config`` (files and folders), ``atlas`` (Allen CCF access and 
 ``lfp`` and ``csd`` (array-based LFP and current-source-density functions).
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

@@ -32,8 +32,8 @@ python -m pytest
 python examples/synthetic_demo.py
 ```
 
-The tests use synthetic data. Some need the Allen atlas or the IBL tables and are skipped if these are missing. Three tests
-compare the probe geometry with the library of probeinterface. They download two small files (2.4 MB each) on first use and are
+The tests use synthetic data. Some need the Allen atlas, the downloaded reference atlas or the IBL tables and are skipped
+if these are missing. Three tests compare the probe geometry with the library of probeinterface. They download two small files (2.4 MB each) on first use and are
 skipped without a network. GitHub runs
 the same three commands for every pull request.
 
@@ -77,7 +77,8 @@ the origin must be visible:
 ## Code and data of others
 
 Add the source and its licence to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) when you port code. Do not add code under
-the GPL, and do not add data files.
+the GPL, and do not add data files. The only published data file is the reference atlas. It is attached to the release and
+is not in git; the repository holds its description (`.json`).
 
 ## Licence
 

@@ -1,19 +1,22 @@
 # AI-authored; not yet reviewed by a human. See README, section 'How this code was written'.
 """Where the package finds its inputs and writes its outputs.
 
-Every location has a neutral default below the current working directory and can be changed with a
-command-line option or an environment variable. Precedence: option (function argument), then the
-environment variable, then the default.
+Every location has a neutral default and can be changed with a command-line option or an environment
+variable. Precedence: option (function argument), then the environment variable, then the default. The default
+of the reference atlas is the file that ``probe-loc fetch-atlas`` puts into the user cache folder; most other
+defaults lie below the current working directory.
 
 ==============================  =============================  ==================================
 environment variable            default                        content
 ==============================  =============================  ==================================
 ``PROBE_LOC_CONFIG_DIR``        ``./configs/animals``          one JSON file per animal
-``PROBE_LOC_ATLAS``             none (required)                reference atlas ``.npz`` (+ ``.json``)
+``PROBE_LOC_ATLAS``             ``<cache>/atlas`` (download)   reference atlas ``.npz`` (+ ``.json``)
 ``PROBE_LOC_OUTPUT_DIR``        ``./output``                   everything the package writes
 ``PROBE_LOC_FEATURES_DIR``      ``<output>/features``          per-channel feature tables
 ``PROBE_LOC_EXTERNAL_DATA``     ``./data/external``            contains ``ibl_ephys_atlas/``
-``PROBE_LOC_CACHE_DIR``         user cache folder              area volumes cut from the Allen atlas
+``PROBE_LOC_CACHE_DIR``         user cache folder              downloaded reference atlas, and area
+                                                               volumes cut from the Allen atlas
+``PROBE_LOC_NO_DOWNLOAD``       not set                        1: never download the reference atlas
 ==============================  =============================  ==================================
 
 The animal files are described in ``configs/animals/README.md``.
@@ -29,9 +32,13 @@ OUTPUT_DIR_ENV = "PROBE_LOC_OUTPUT_DIR"
 FEATURES_DIR_ENV = "PROBE_LOC_FEATURES_DIR"
 EXTERNAL_DATA_ENV = "PROBE_LOC_EXTERNAL_DATA"
 CACHE_DIR_ENV = "PROBE_LOC_CACHE_DIR"
+NO_DOWNLOAD_ENV = "PROBE_LOC_NO_DOWNLOAD"
 
 #: Fields an animal file must contain (all numbers).
 REQUIRED_ANIMAL_FIELDS = ("probe_center_AP_mm", "probe_center_ML_mm", "insertion_depth_mm_recorded")
+#: The reference atlas that is used if no other is chosen. Source and licence: THIRD_PARTY_NOTICES.md.
+DEFAULT_ATLAS_NAME = "brainwide_v1"
+DEFAULT_ATLAS_NPZ = f"ephys_atlas_{DEFAULT_ATLAS_NAME}.npz"
 
 
 def _resolve(option, env: str, default: str) -> str:
@@ -68,6 +75,12 @@ def package_data_dir() -> str:
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 
+def packaged_atlas_json() -> str:
+    """Description of the default reference atlas (grid, features, build, size and SHA-256 of the ``.npz`` file). It
+    is installed with the package; the ``.npz`` file itself is not."""
+    return os.path.join(package_data_dir(), "atlas", DEFAULT_ATLAS_NAME, DEFAULT_ATLAS_NPZ[:-4] + ".json")
+
+
 def cache_dir() -> str:
     """User cache folder (``%LOCALAPPDATA%\\probe_loc`` on Windows, else ``$XDG_CACHE_HOME`` or
     ``~/.cache``)."""
@@ -77,22 +90,45 @@ def cache_dir() -> str:
     return os.path.join(base or os.path.join(os.path.expanduser("~"), ".cache"), "probe_loc")
 
 
+def downloaded_atlas_dir() -> str:
+    """Folder of the downloaded reference atlas: ``atlas`` in :func:`cache_dir`."""
+    return os.path.join(cache_dir(), "atlas")
+
+
+def downloaded_atlas_path() -> str:
+    """Path of the reference atlas after ``probe-loc fetch-atlas`` (it may not exist yet)."""
+    return os.path.join(downloaded_atlas_dir(), DEFAULT_ATLAS_NPZ)
+
+
+def downloads_forbidden() -> bool:
+    """True if ``PROBE_LOC_NO_DOWNLOAD`` is set to anything but 0 or empty."""
+    return os.environ.get(NO_DOWNLOAD_ENV, "").strip() not in ("", "0")
+
+
+def chosen_atlas(path: str | None = None) -> str | None:
+    """The atlas given by the user: ``path`` or ``PROBE_LOC_ATLAS``; None if neither is given."""
+    p = path or os.environ.get(ATLAS_ENV)
+    return os.path.expanduser(str(p)) if p else None
+
+
 def atlas_path(path: str | None = None) -> str:
     """Path of the reference atlas (.npz with a .json file of the same name next to it).
+
+    The first of these that is given: ``path`` (the option ``--atlas``), the environment variable
+    ``PROBE_LOC_ATLAS``, the downloaded atlas (:func:`downloaded_atlas_path`). Nothing is downloaded here; see
+    ``ephys_atlas.fetch_atlas``.
 
     Raises
     ------
     FileNotFoundError
-        If no path is given or a file is missing. The message says how to get an atlas.
+        If a file of the chosen atlas is missing. The message says how to choose another atlas.
     """
-    p = path or os.environ.get(ATLAS_ENV)
-    how = (f"The reference atlas is not part of this repository. Give its path with --atlas or the "
-           f"environment variable {ATLAS_ENV}. To build one from the IBL feature tables run "
-           "'probe-loc build-atlas --help'. To try the package without any data run "
+    p = chosen_atlas(path) or downloaded_atlas_path()
+    how = (f"Without --atlas and the environment variable {ATLAS_ENV} the downloaded atlas is used; "
+           "'probe-loc fetch-atlas' downloads it. To use another atlas give the path of its .npz file, with the "
+           ".json file beside it. 'probe-loc build-atlas --help' describes how to build one from the IBL feature "
+           "tables. To try the package on invented data run "
            "'python examples/synthetic_demo.py', which makes a small synthetic atlas.")
-    if not p:
-        raise FileNotFoundError("no reference atlas given. " + how)
-    p = os.path.expanduser(str(p))
     sidecar = os.path.splitext(p)[0] + ".json"
     for f in (p, sidecar):
         if not os.path.isfile(f):
